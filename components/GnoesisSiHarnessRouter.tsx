@@ -39,7 +39,8 @@ const GnoesisSiHarnessRouter: React.FC = () => {
 
   useEffect(() => {
     const eligibleBases = bases.filter(base => (mode === 'hosted' ? base.testAllowed : true) && !['disabled', 'unavailable', 'error'].includes(base.status.toLowerCase()));
-    const eligibleModels = models.filter(model => model.available && (mode === 'hosted' ? model.testAllowed : true));
+    const backend = bases.find(base => base.id === selectedHarnessId)?.backend;
+    const eligibleModels = models.filter(model => model.available && model.backend === backend && (mode === 'hosted' ? model.testAllowed : true));
     if (!eligibleBases.some(base => base.id === selectedHarnessId)) setSelectedHarnessId(eligibleBases[0]?.id || '');
     if (!eligibleModels.some(model => model.id === selectedModelId)) setSelectedModelId(eligibleModels[0]?.id || '');
   }, [bases, models, mode, selectedHarnessId, selectedModelId]);
@@ -88,7 +89,8 @@ const GnoesisSiHarnessRouter: React.FC = () => {
   const reachable = status?.reachable === true;
   const keyConfigured = status?.apiKeyConfigured === true;
   const runnableBases = bases.filter(base => (mode === 'hosted' ? base.testAllowed : true) && !['disabled', 'unavailable', 'error'].includes(base.status.toLowerCase()));
-  const runnableModels = models.filter(model => model.available && (mode === 'hosted' ? model.testAllowed : true));
+  const harnessBackend = bases.find(base => base.id === selectedHarnessId)?.backend;
+  const runnableModels = models.filter(model => model.available && model.backend === harnessBackend && (mode === 'hosted' ? model.testAllowed : true));
   const runnable = reachable && keyConfigured && (mode === 'local' || status?.executionEnabled === true) && runnableBases.length > 0 && runnableModels.length > 0;
 
   return (
@@ -147,7 +149,7 @@ const GnoesisSiHarnessRouter: React.FC = () => {
             {!runnable && <p className="text-[11px] leading-5 text-amber-200">{mode === 'hosted' && status?.executionEnabled !== true ? 'Hosted execution is gated until the server owner adds allowed read-only harness and model IDs.' : 'Connect a runtime and API key, then load at least one available harness and model.'}</p>}
           </form>
           {runResult && <div className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-950/20 p-4"><div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-200"><span>{runResult.status}</span><span>Harness {runResult.harnessId}</span><span>Requested {runResult.requestedModel}</span><span>Served {runResult.servedModel || 'not reported'}{runResult.modelFallback ? ' · fallback' : ''}</span></div><pre className="mt-4 max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-slate-200">{runResult.outputText || 'The run completed without a text output.'}</pre></div>}
-          <p className="mt-4 text-[10px] leading-5 text-slate-500">The request is limited to 3,000 input characters, 512 output tokens, two harness steps, and 45 seconds. Use only a configured read-only harness. Agent instructions do not substitute for its actual tool permissions.</p>
+          <p className="mt-4 text-[10px] leading-5 text-slate-500">The request is limited to 3,000 input characters, 512 output tokens, two harness steps, and {mode === 'local' ? '90' : '45'} seconds. Use only a configured read-only harness. Agent instructions do not substitute for its actual tool permissions.</p>
         </section>
 
         <section className="rounded-3xl border border-slate-800 bg-slate-950/70 p-6 sm:p-8">

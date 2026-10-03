@@ -4,17 +4,23 @@
  * architecture and the proposed conditional FPT-Omega routing design.
  */
 export const WHITEPAPER_TEXT = `
-THE SOVEREIGN INTELLIGENCE REVOLUTION
-BUILDING A PRIVATE, AUDITABLE AI COUNCIL
-A White Paper on Data Sovereignty, Persistent Memory, and First-Principles Reasoning
+YOUR INTELLIGENCE. YOUR RULES.
+COMPOSABLE SOVEREIGN AI AND OWNERSHIP OF YOUR AGENTIC SYSTEM
+A White Paper on Privacy, Business IP, Persistent Memory, and Voluntary Data Value
 
-Version 1.3 | September 2026
+Version 1.4 | October 2026
 Author: Quanta-OS Research Initiative
 
 ABSTRACT
+AI becomes part of an organization's intellectual infrastructure when it learns from its documents, reasoning, decisions and workflows. Control of that infrastructure must belong to its operator. Quanta-OS treats sovereignty as a required design principle: choose the data, model, memory, inference and task harness; define permissions; preserve knowledge; and retain a practical exit path. Composability makes these choices replaceable rather than permanently tied to one provider. Privacy and business IP protection require enforced boundaries throughout this system, not an ownership slogan. If an operator chooses to commercialize eligible data or knowledge, that choice should be deliberate, scoped and reviewable. This paper distinguishes those architectural commitments from capabilities that still require implementation.
+
 Quanta-OS is designed to combine operator-controlled data, persistent agent memory, and specialized reasoning. This revision defines the Hindsight–Gnoesis Neural Core: an architecture that can connect an Obsidian vault to a local memory service, retrieve source-linked context, and refresh synthesized knowledge. It summarizes Hindsight Memory Defense as an opt-in, per-bank safeguard for future writes. It also defines a conditional FPT-Omega route for deep research, novel problem solving, and cross-domain SME collaboration in engineering, physics, quantum physics, and metaphysics. The automatic route is an explicit design target; it must not be presented as operational until its runtime adapter, evidence checks, and deployment are validated.
 
 1. EXECUTIVE SUMMARY
+Our proposition is simple: compose your own intelligence system instead of surrendering its knowledge and operating choices to a single service. The Lego Builder starts with agent identity, roles and skills; the surrounding workspace supplies model, memory and inference connections. The intended system allows independent pieces to work together under the operator's boundaries.
+
+Ownership and control are mandatory to the sovereignty proposition. They are necessary foundations for privacy and protection of business IP, but they are not sufficient safeguards by themselves. Access control, approved inference routes, retention policies, exportability and audit evidence must make that control real.
+
 Sovereign intelligence is a property of the whole system: where source data resides, which services receive it, how claims are derived, and who can review changes. A local interface alone does not make a system private if an external model provider receives vault content. Quanta-OS therefore treats provider selection and data egress as explicit deployment choices.
 
 The memory architecture has four responsibilities:
@@ -86,7 +92,9 @@ The landing-page map and this paper define the target architecture. They do not 
 The deployment should expose local services only on loopback by default, persist memory in a named volume, and show clear health and provider status. Configure Memory Defense per bank when its policy is wanted; do not imply that screening is enabled simply because the extension is present. External inference must remain disabled until an explicit provider is configured for the intended data flow. This preserves operator control while the production route is evaluated.
 
 8. BRAIN, HANDS AND NERVOUS SYSTEMS
-The product is organized around a practical operating model. Brain contains model and inference connections. Hands contains the agents that use those models to carry out reasoning tasks. Nervous Systems contains the Gnoesis Neural Core, orchestration, connectors, memory paths and telemetry. Sovereign Trust contains the operator's knowledge, projects, privacy controls and output ownership workflows. The product banner reads "Sovereign SI / Brain - Hands - Nervous Systems / -4 Agents and Agentic Systems." on three lines; operational role selection currently offers eight agents.
+The product is organized around four components. Brain contains model and inference connections. Hands contains the agents and task harnesses that use those models. Nervous System contains the Gnoesis Neural Core, orchestration, connectors, memory paths and telemetry. Governess represents the policies, permissions, budgets and human review boundaries that should govern the other components. These names describe the architecture; the presence of a label does not establish that every intended policy is enforced in every integration.
+
+The shared product card introduces this as "Your intelligence. Your rules." Its sovereign stack presents Data, Models, Memory, Inference and Agents, with an optional Inference Harness add-on. The builder currently defines agent identity, role and skills; provider and memory connections are configured through separate workspace controls. A complete visual builder that assembles and provisions every layer is a design direction, not a completed capability.
 
 The eight roles are Personal Agent, Consumer Agent, Business Agent, Trading Agent, Analyst Agent, Investing Agent, Personal Growth Agent and Education Agent. Each card describes capabilities and three illustrative case studies. The Analyst Agent interprets supplied evidence, challenges assumptions and compares alternative explanations. Activating a role opens its full control plane. Chat supports conversation; Work uses bounded planning, drafting and review stages. Each run freezes its chosen provider and model, exposes progress and stop controls, preserves completed stages and allows a Markdown export. A model's review is a second reasoning pass, not independent empirical verification. Work produces proposed deliverables; this control plane does not execute shell commands, change project source files, place trades or take external actions.
 
@@ -98,12 +106,71 @@ The local server exposes a scoped OpenAI-compatible API at /v1: model discovery 
 New connector keys are stored by the local server, encrypted with Windows CurrentUser credential protection on Windows. Public settings responses return key-presence indicators, not secrets. Other platforms use a local encryption key protected by filesystem permissions. This does not establish that legacy integrations, environment variables, browser storage or third-party gateways have equivalent protections. Endpoint validation allows plain HTTP only on loopback; hosted connections use HTTPS.
 
 10. DATA AND OUTPUT CONTROL
-Control-plane conversations, attached text files, task records and exports remain in browser-local storage unless the operator submits their context to a selected inference provider. Files and project context are scoped and bounded; notebook retrieval is explicitly selected for the control-plane run. Local Ollama stays on a loopback inference endpoint. Cloud inference receives the submitted prompt and selected context, while OmniRoute follows its own upstream routing configuration. Data locality therefore depends on the route actually used, not only the location of the user interface.
+Data location depends on the feature and deployment. Browser-managed control-plane records, local service databases, Supabase-backed collaboration and separately deployed agent services have different storage boundaries. The application must describe the actual path used for each workflow rather than imply that every record stays on the device. Files and project context should be scoped and bounded; notebook retrieval is explicitly selected for the control-plane run. Local Ollama uses a loopback inference endpoint. Cloud inference receives the submitted prompt and selected context, while OmniRoute follows its upstream routing configuration. Data locality depends on the route actually used, not only the location of the interface.
 
 The Neural Core console reports local HTTP availability separately from provider configuration. Neither is proof of model inference readiness, a healthy Obsidian ingestion pipeline or an enabled Memory Defense policy. Hindsight inference and vault synchronization must be configured for their own deployment. The conditional FPT-Omega memory route remains the target architecture described above until a runtime adapter and evidence checks are implemented and validated.
 
+11. COMPOSABILITY: THE LEGO BUILDER PRINCIPLE
+An agentic system has separable responsibilities. Data supplies evidence. Models supply reasoning capabilities. Memory supplies continuity. Inference supplies execution of model requests. Agents supply roles and workflows. A task harness supplies the execution loop, tools and workspace boundaries. Governess supplies the rules for how these pieces may interact.
+
+Composability means that one piece can change without losing the rest of the system. A business should be able to replace its model provider while retaining its source documents, agent definitions, reviewed knowledge and task history. An individual should be able to move a private workflow to local inference without rebuilding their identity or surrendering their memory. A specialist task should be able to select a suitable harness without inheriting unrelated permissions.
+
+The production design should use explicit interfaces and capability declarations rather than assume all providers and harnesses are interchangeable. Record the requested and actual model, provider and harness; check tool eligibility; preserve source identifiers; and expose limits in context length, modalities, streaming and tool support. Switching a component must not silently broaden data access or change the destination of private context.
+
+Every agent should have its own scoped knowledge workspace. A shared master KB should contain only explicitly published or approved knowledge. Collaboration should pass bounded, source-linked context rather than grant every agent unrestricted access to every private KB. Promotion into the master KB should preserve attribution, review status and change history. This is the intended knowledge boundary; automatic synchronization and review enforcement must be implemented and demonstrated for each integration before they are claimed as operational.
+
+12. OWN YOUR SYSTEM, PROTECT YOUR BUSINESS IP
+For this paper, ownership means practical control: custody of eligible source material, choice of processing route, authority over permissions, ability to inspect and export records, and a credible path to replace or leave a service. It does not mean that using Quanta automatically grants exclusive legal rights to every model, source document or generated output. Those rights depend on the relevant licenses, contracts and underlying material.
+
+Business IP includes more than uploaded documents. Prompts, customer context, research hypotheses, expert corrections, decision history and learned workflow patterns can expose how a business operates. Memory and operational logs deserve the same deliberate treatment as the source files from which they were derived.
+
+The production boundary should enforce:
+• Data classification before context is assembled: public, internal, confidential or restricted.
+• The minimum context required for a task, with separate agent and shared-KB access scopes.
+• Explicit destinations and approval for external inference or tool use.
+• Server-side credentials, bounded sessions and permission checks at the execution boundary.
+• Retention, deletion, backup and export procedures covering source records and derived memory.
+• Audit records that show what was accessed, where it went and which policy allowed it, without unnecessarily duplicating secrets.
+
+Keeping inference local can reduce provider exposure, but it does not eliminate risks from connectors, telemetry, backups, compromised endpoints or overly broad computer permissions. Cloud processing can be an informed choice when its terms and controls fit the workload. The operator must be able to see that choice, constrain it and revoke future access. Sovereignty is demonstrated through these controls, not inferred from a dark dashboard or a local URL.
+
+13. THE FREE-PRODUCT PROBLEM
+"If it is free, you are the product" is a useful question to ask of an opaque business model. What pays for the service? Which data is collected? Can it be used for training, advertising or profiling? How long is it retained? What changes when a user leaves?
+
+Price alone does not answer these questions. Free software can be funded transparently, and paid software can still impose unfavorable data-use terms. A free model endpoint is a cost option; it is not a privacy guarantee. Open-source code is valuable for inspection and replacement, but a hosted deployment still has an operator, infrastructure and data policies.
+
+Quanta's design principle is to make the exchange visible. Users should select a route with its destination, capabilities, cost and applicable data-use terms in view. Restricted context should not be sent through a free demo route merely because that route is available. A provider change should trigger review of the affected data boundary rather than preserve an outdated assumption about privacy.
+
+The goal is to keep the user in control of the intelligence they build: their accumulated context, decisions and reviewed knowledge should remain portable instead of becoming an unavoidable dependency on one vendor. Provider-term summaries, classification gates and automated policy enforcement remain implementation requirements wherever they are not yet present.
+
+14. OPTIONAL DATA MONETIZATION: YOUR CHOICE, YOUR TERMS
+Knowledge can create economic value, but commercialization must be optional. An operator may choose to offer a curated dataset, a research artifact, a specialist service or access to an agent workflow. Private memory should never become a commercial feed by default. Choosing not to monetize should remain a fully supported way to use the system.
+
+The intended workflow is:
+1. Select a bounded asset; leave raw private memory and unrelated source material outside it.
+2. Establish provenance and the operator's authority to share the selected material; flag third-party restrictions and personal information for review.
+3. Remove or minimize sensitive content and assess whether the remaining artifact still reveals confidential relationships or business methods.
+4. Define the recipient, permitted purpose, access duration, pricing and reuse conditions.
+5. Preview the exact asset and terms, then obtain explicit operator approval before release.
+6. Record the release, applicable terms and receipts; monitor access and revoke future access when supported.
+
+Redaction is not proof of anonymity. Once an asset has been downloaded, access revocation cannot reliably retrieve existing copies. The system should state those limits before release. Revenue depends on demand, quality and agreed terms; ownership does not guarantee a market or income.
+
+Quanta does not currently provide a completed data marketplace, licensing engine, billing or payout workflow, automated rights verification or post-release enforcement. This section defines a roadmap and acceptance boundary for voluntary monetization. It must not be advertised as a functioning revenue feature until those capabilities are implemented and validated.
+
+15. PRODUCTION ACCEPTANCE FOR SOVEREIGN COMPOSABILITY
+A production claim should be supported by observable evidence. For each deployed workflow, demonstrate that the operator can identify storage and inference destinations; replace an eligible model or harness without losing knowledge; export records in a documented format; restrict agent and computer access; and inspect the policy and provenance for a run.
+
+Verify that a denied data route remains denied, a revoked session cannot perform new actions, retries do not duplicate durable writes, and provider failure cannot silently redirect private context. Document what deletion covers and what remains in backups, external services or released copies. For knowledge sharing, demonstrate private-KB isolation and explicit publication to the master KB. For monetization, require a separate release preview, rights review and approval record before any asset is shared.
+
+These are acceptance requirements, not a declaration that all checks have passed. Existing model connections, role configuration, memory integrations and local services provide components of the architecture. Complete end-to-end composability, universal policy enforcement and a commercial data workflow require further implementation and evaluation.
+
 CONCLUSION
-The Hindsight–Gnoesis Neural Core makes memory traceable; per-bank Memory Defense screens new writes when enabled; and the conditional FPT-Omega route makes deeper reasoning available when the problem merits it. Keeping facts, observations, hypotheses, provenance, and expert review distinct gives the system room to explore novel ideas without confusing a plausible derivation with verified knowledge.
+Your intelligence. Your rules. Composability turns that commitment into a system design: independent data, models, memory, inference, agents and harnesses connected under boundaries the operator controls. Ownership and practical control are required foundations for meaningful sovereignty, privacy and protection of business IP; careful implementation must make those foundations enforceable.
+
+The Hindsight–Gnoesis Neural Core provides the memory architecture; per-bank Memory Defense can screen future writes when enabled; and the proposed FPT-Omega route stages deeper reasoning behind evidence and review. Private agent KBs and a deliberately shared master KB should preserve both collaboration and separation. Facts, observations, hypotheses and expert disagreement must retain their provenance.
+
+When operators choose to create value from eligible data or knowledge, the system should help them define the asset, recipient and terms and approve the release. When they choose privacy, the system should support that choice without turning private memory into a product by default. The lasting objective is an intelligence system users can understand, govern, replace and carry with them.
 
 ---
 End of Document

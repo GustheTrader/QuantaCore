@@ -30,6 +30,21 @@ function extractOutputText(payload: any) {
   return chunks.join('\n').slice(0, 16000);
 }
 
+// CE base engines and configured harnesses have different IDs. Preserve both,
+// with configured harnesses first so a saved task policy can be selected.
+function configuredCatalog(basesPayload: any, harnessesPayload: any) {
+  const engines = Array.isArray(basesPayload?.bases) ? basesPayload.bases : [];
+  const configured = (Array.isArray(harnessesPayload?.harnesses) ? harnessesPayload.harnesses : [])
+    .flatMap((harness: any) => {
+      const engine = engines.find((base: any) => base.id === harness.base);
+      if (!engine || !harness.id) return [];
+      const disabled = new Set(harness.disabledTools || []);
+      return [{ ...engine, id: harness.id, label: harness.name || harness.id,
+        tools: (engine.tools || []).filter((tool: any) => !disabled.has(tool.name)) }];
+    });
+  return [...configured, ...engines];
+}
+
 function requireLocalUi(req: Request, res: Response, next: (error?: unknown) => void) {
   const origin = req.get('origin');
   if (!LOCAL_HOSTS.has(req.hostname) || req.get('X-Quanta-Client') !== 'local-ui') {
@@ -68,17 +83,18 @@ export function createHarnessRouterApi(store: ProviderStore) {
     const apiKey = await store.harnessRouterKey();
     if (!apiKey) return error(res, 409, 'Add a HarnessRouter API key before loading its catalog.');
     try {
-      const [modelsResponse, basesResponse] = await Promise.all([
+      const [modelsResponse, basesResponse, harnessesResponse] = await Promise.all([
         callRouter('/v1/models', apiKey),
-        callRouter('/v1/bases', apiKey)
+        callRouter('/v1/bases', apiKey),
+        callRouter('/v1/orgs/local/harnesses', apiKey)
       ]);
-      const failedResponse = !modelsResponse.ok ? modelsResponse : !basesResponse.ok ? basesResponse : null;
+      const failedResponse = [modelsResponse, basesResponse, harnessesResponse].find(response => !response.ok);
       if (failedResponse) {
-        await Promise.all([modelsResponse.body?.cancel(), basesResponse.body?.cancel()]);
+        await Promise.all([modelsResponse.body?.cancel(), basesResponse.body?.cancel(), harnessesResponse.body?.cancel()]);
         return error(res, failedResponse.status === 401 || failedResponse.status === 403 ? 401 : 502,
           failedResponse.status === 401 || failedResponse.status === 403 ? 'HarnessRouter rejected the saved API key.' : 'HarnessRouter capability catalog is unavailable.');
       }
-      const [payload, basesPayload]: [any, any] = await Promise.all([modelsResponse.json(), basesResponse.json()]);
+      const [payload, basesPayload, harnessesPayload]: [any, any, any] = await Promise.all([modelsResponse.json(), basesResponse.json(), harnessesResponse.json()]);
       const models = Object.entries(payload?.backends || {}).flatMap(([backend, value]: [string, any]) =>
         (Array.isArray(value?.models) ? value.models : []).filter((model: any) => model?.id).map((model: any) => ({
           backend: backend.slice(0, 80),
@@ -86,7 +102,7 @@ export function createHarnessRouterApi(store: ProviderStore) {
           available: model.available !== false
         }))
       ).slice(0, 500);
-      const bases = (Array.isArray(basesPayload?.bases) ? basesPayload.bases : []).slice(0, 100).map((base: any) => ({
+      const bases = configuredCatalog(basesPayload, harnessesPayload).slice(0, 100).map((base: any) => ({
         id: String(base?.id || '').slice(0, 120),
         label: String(base?.label || base?.id || 'Unknown harness').slice(0, 120),
         backend: String(base?.backend || '').slice(0, 80),
@@ -111,20 +127,21 @@ export function createHarnessRouterApi(store: ProviderStore) {
     const apiKey = await store.harnessRouterKey();
     if (!apiKey) return error(res, 409, 'Add a HarnessRouter API key before starting a test run.');
     try {
-      const [modelsResponse, basesResponse] = await Promise.all([
+      const [modelsResponse, basesResponse, harnessesResponse] = await Promise.all([
         callRouter('/v1/models', apiKey),
-        callRouter('/v1/bases', apiKey)
+        callRouter('/v1/bases', apiKey),
+        callRouter('/v1/orgs/local/harnesses', apiKey)
       ]);
-      if (!modelsResponse.ok || !basesResponse.ok) {
-        await Promise.all([modelsResponse.body?.cancel(), basesResponse.body?.cancel()]);
+      if (!modelsResponse.ok || !basesResponse.ok || !harnessesResponse.ok) {
+        await Promise.all([modelsResponse.body?.cancel(), basesResponse.body?.cancel(), harnessesResponse.body?.cancel()]);
         return error(res, 502, 'Could not verify the selected harness and model against the live catalog.');
       }
-      const [modelsPayload, basesPayload]: [any, any] = await Promise.all([modelsResponse.json(), basesResponse.json()]);
-      const model = Object.values(modelsPayload?.backends || {}).flatMap((backend: any) => Array.isArray(backend?.models) ? backend.models : [])
-        .find((candidate: any) => candidate?.id === modelId && candidate?.available !== false);
-      const base = (Array.isArray(basesPayload?.bases) ? basesPayload.bases : []).find((candidate: any) =>
+      const [modelsPayload, basesPayload, harnessesPayload]: [any, any, any] = await Promise.all([modelsResponse.json(), basesResponse.json(), harnessesResponse.json()]);
+      const base = configuredCatalog(basesPayload, harnessesPayload).find((candidate: any) =>
         candidate?.id === harnessId && !['disabled', 'unavailable', 'error'].includes(String(candidate?.status || '').toLowerCase())
       );
+      const model = (modelsPayload?.backends?.[base?.backend]?.models || [])
+        .find((candidate: any) => candidate?.id === modelId && candidate?.available !== false);
       if (!model || !base) return error(res, 400, 'The selected harness or model is not currently available. Refresh the catalog and try again.');
 
       const upstream = await callRouter('/v1/responses', apiKey, {
@@ -137,16 +154,22 @@ export function createHarnessRouterApi(store: ProviderStore) {
           instructions: 'This is a bounded test run. Use only the configured tools and read-only data for this harness. Do not place trades, move money, purchase, send messages, deploy, or modify external systems. If a requested action would do so, stop and describe what approval would be needed.',
           max_output_tokens: 512,
           max_step: 2,
-          timeout_seconds: 45,
+          timeout_seconds: 90,
           store: false
         })
-      }, 55000);
+      }, 105000);
       if (!upstream.ok) {
         await upstream.body?.cancel();
         return error(res, upstream.status === 401 || upstream.status === 403 ? 401 : upstream.status === 429 ? 429 : 502,
           upstream.status === 401 || upstream.status === 403 ? 'HarnessRouter rejected the saved API key.' : upstream.status === 429 ? 'HarnessRouter is rate limiting test runs. Try again shortly.' : 'HarnessRouter could not complete this test run.');
       }
       const result: any = await upstream.json();
+      if (result?.status !== 'completed') {
+        const timedOut = result?.incomplete_details?.reason === 'timeout';
+        return error(res, timedOut ? 504 : 502, timedOut
+          ? 'Community Edition started the task but reached its run timeout. No agent reply was completed.'
+          : `Community Edition returned ${String(result?.status || 'unknown').slice(0, 40)}. No completed agent reply is available.`);
+      }
       res.set('Cache-Control', 'no-store').json({
         responseId: typeof result?.id === 'string' ? result.id.slice(0, 160) : null,
         status: typeof result?.status === 'string' ? result.status.slice(0, 40) : 'unknown',
