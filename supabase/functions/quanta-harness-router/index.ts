@@ -1,12 +1,13 @@
 import { withSupabase } from 'npm:@supabase/server@^1';
 import { Ratelimit } from 'npm:@upstash/ratelimit@^2';
 import { Redis } from 'npm:@upstash/redis@^1';
+import {
+  executionEnabled, loadCatalog, parseIdList, publicCatalog, readStatus, runBoundedTest,
+  type AdapterPolicy, type AdapterReply, type RouterFetch
+} from '../_shared/harness-router-core.ts';
 
 const DEFAULT_ORIGIN = 'https://quanta-core.vercel.app';
 const MAX_BODY_CHARS = 8_000;
-const MAX_PROMPT_CHARS = 3_000;
-const MAX_OUTPUT_CHARS = 16_000;
-const ROUTER_TIMEOUT_MS = 55_000;
 
 type LimiterSet = {
   minute: Ratelimit;
@@ -18,16 +19,17 @@ type LimiterSet = {
 
 let limiterSet: LimiterSet | undefined;
 
+const SECURITY_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+
 function errorResponse(status: number, message: string, headers: HeadersInit = {}) {
-  return Response.json({ error: { message } }, {
-    status,
-    headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }
-  });
+  return Response.json({ error: { message } }, { status, headers: { ...SECURITY_HEADERS, ...headers } });
 }
 
 function jsonResponse(body: unknown, status = 200) {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  return Response.json(body, { status, headers: SECURITY_HEADERS });
 }
+
+const replyResponse = (reply: AdapterReply) => jsonResponse(reply.body, reply.status);
 
 function allowedOrigins() {
   const configured = Deno.env.get('QUANTA_ALLOWED_ORIGINS')?.split(',').map(value => value.trim()).filter(Boolean);
@@ -85,26 +87,28 @@ function routerConfig() {
   } catch { return null; }
 }
 
-function allowedIds(name: string) {
-  return new Set((Deno.env.get(name) || '').split(',').map(value => value.trim()).filter(Boolean));
+// Hosted is strictly tighter than local: the operator allowlist AND the
+// read-only tool profile must both pass, research (network-read) is not
+// offered to signed-in strangers, and the run budget fits the function limit.
+function hostedPolicy(): AdapterPolicy {
+  return {
+    allow: {
+      harnesses: parseIdList(Deno.env.get('HARNESS_ROUTER_ALLOWED_HARNESSES')),
+      models: parseIdList(Deno.env.get('HARNESS_ROUTER_ALLOWED_MODELS'))
+    },
+    profiles: ['read-only'],
+    timeoutSeconds: 45
+  };
 }
 
-async function routerFetch(config: { baseUrl: string; apiKey: string }, path: string, init: RequestInit = {}, timeoutMs = 15_000) {
-  return fetch(`${config.baseUrl}${path}`, {
+function routerFetch(config: { baseUrl: string; apiKey: string }): RouterFetch {
+  return (path, init = {}, timeoutMs = 15_000) => fetch(`${config.baseUrl}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${config.apiKey}`, ...(init.headers || {}) },
     redirect: 'error',
     cache: 'no-store',
     signal: AbortSignal.timeout(timeoutMs)
   });
-}
-
-function extractOutputText(payload: any) {
-  if (typeof payload?.output_text === 'string') return payload.output_text.slice(0, MAX_OUTPUT_CHARS);
-  const chunks = Array.isArray(payload?.output) ? payload.output.flatMap((item: any) =>
-    Array.isArray(item?.content) ? item.content.filter((part: any) => typeof part?.text === 'string').map((part: any) => part.text) : []
-  ) : [];
-  return chunks.join('\n').slice(0, MAX_OUTPUT_CHARS);
 }
 
 async function readPayload(request: Request) {
@@ -127,8 +131,7 @@ Deno.serve(withSupabase({ auth: 'user' }, async (request, context) => {
   const input = payload as Record<string, unknown>;
   const action = input.action;
   if (!['status', 'catalog', 'run'].includes(String(action))) return errorResponse(400, 'Choose status, catalog, or run.');
-  const isRun = action === 'run';
-  const limited = await checkLimits(userId, request, isRun);
+  const limited = await checkLimits(userId, request, action === 'run');
   if (limited) return limited;
 
   const config = routerConfig();
@@ -136,99 +139,18 @@ Deno.serve(withSupabase({ auth: 'user' }, async (request, context) => {
     if (action === 'status') return jsonResponse({ reachable: false, version: null, apiKeyConfigured: false, executionEnabled: false });
     return errorResponse(503, 'Hosted HarnessRouter is not configured. Set its HTTPS endpoint and server-side API key first.');
   }
-  const allowedHarnesses = allowedIds('HARNESS_ROUTER_ALLOWED_HARNESSES');
-  const allowedModels = allowedIds('HARNESS_ROUTER_ALLOWED_MODELS');
-  const executionEnabled = allowedHarnesses.size > 0 && allowedModels.size > 0;
+  const policy = hostedPolicy();
+  const fetchRouter = routerFetch(config);
 
   if (action === 'status') {
-    try {
-      const response = await routerFetch(config, '/v1/uhp');
-      if (!response.ok) {
-        await response.body?.cancel();
-        return jsonResponse({ reachable: false, version: null, apiKeyConfigured: true, executionEnabled });
-      }
-      const discovery = await response.json() as any;
-      const version = discovery?.implementation?.version || discovery?.version || null;
-      return jsonResponse({ reachable: true, version: typeof version === 'string' ? version.slice(0, 80) : null, apiKeyConfigured: true, executionEnabled });
-    } catch {
-      return jsonResponse({ reachable: false, version: null, apiKeyConfigured: true, executionEnabled });
-    }
+    return jsonResponse({ ...(await readStatus(fetchRouter)), apiKeyConfigured: true, executionEnabled: executionEnabled(policy.allow) });
   }
 
   if (action === 'catalog') {
-    try {
-      const [modelsResponse, basesResponse] = await Promise.all([
-        routerFetch(config, '/v1/models'),
-        routerFetch(config, '/v1/bases')
-      ]);
-      if (!modelsResponse.ok || !basesResponse.ok) {
-        await Promise.all([modelsResponse.body?.cancel(), basesResponse.body?.cancel()]);
-        return errorResponse(502, 'Hosted HarnessRouter catalog is unavailable.');
-      }
-      const [modelPayload, basesPayload]: [any, any] = await Promise.all([modelsResponse.json(), basesResponse.json()]);
-      const models = Object.entries(modelPayload?.backends || {}).flatMap(([backend, value]: [string, any]) =>
-        (Array.isArray(value?.models) ? value.models : []).filter((model: any) => model?.id).map((model: any) => ({
-          backend: String(backend).slice(0, 80),
-          id: String(model.id).slice(0, 200),
-          available: model.available !== false,
-          testAllowed: allowedModels.has(String(model.id))
-        }))
-      ).slice(0, 500);
-      const bases = (Array.isArray(basesPayload?.bases) ? basesPayload.bases : []).slice(0, 100).map((base: any) => ({
-        id: String(base?.id || '').slice(0, 120),
-        label: String(base?.label || base?.id || 'Unknown harness').slice(0, 120),
-        backend: String(base?.backend || '').slice(0, 80),
-        status: String(base?.status || 'unknown').slice(0, 40),
-        tools: (Array.isArray(base?.tools) ? base.tools : []).map((tool: any) => String(tool?.name || '')).filter(Boolean).slice(0, 40),
-        testAllowed: allowedHarnesses.has(String(base?.id))
-      })).filter((base: any) => base.id);
-      return jsonResponse({ models, bases, executionEnabled });
-    } catch {
-      return errorResponse(502, 'Hosted HarnessRouter catalog could not be reached.');
-    }
+    const loaded = await loadCatalog(fetchRouter, policy.allow);
+    if ('reply' in loaded) return replyResponse(loaded.reply);
+    return jsonResponse({ ...publicCatalog(loaded.catalog), executionEnabled: executionEnabled(policy.allow) });
   }
 
-  const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : '';
-  const harnessId = typeof input.harnessId === 'string' ? input.harnessId.trim() : '';
-  const modelId = typeof input.modelId === 'string' ? input.modelId.trim() : '';
-  const requestId = typeof input.requestId === 'string' ? input.requestId : '';
-  if (!executionEnabled) return errorResponse(503, 'Hosted test runs are disabled until an operator configures allowed read-only harness and model IDs.');
-  if (!prompt || prompt.length > MAX_PROMPT_CHARS || !allowedHarnesses.has(harnessId) || !allowedModels.has(modelId) || !/^[0-9a-f-]{36}$/i.test(requestId)) {
-    return errorResponse(400, 'Choose an allowlisted harness and model, provide a prompt up to 3,000 characters, and use a valid request ID.');
-  }
-
-  try {
-    const response = await routerFetch(config, '/v1/responses', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
-      body: JSON.stringify({
-        input: prompt,
-        model: modelId,
-        metadata: { harness_id: harnessId, quanta_test_run: true },
-        instructions: 'This is a bounded test run. Use only the configured tools and read-only data for this harness. Do not place trades, move money, purchase, send messages, deploy, or modify external systems. If a requested action would do so, stop and describe what approval would be needed.',
-        max_output_tokens: 512,
-        max_step: 2,
-        timeout_seconds: 45,
-        store: false
-      })
-    }, ROUTER_TIMEOUT_MS);
-    if (!response.ok) {
-      await response.body?.cancel();
-      return errorResponse(response.status === 401 || response.status === 403 ? 401 : response.status === 429 ? 429 : 502,
-        response.status === 401 || response.status === 403 ? 'Hosted HarnessRouter rejected its server API key.' : response.status === 429 ? 'Hosted HarnessRouter is rate limiting test runs.' : 'Hosted HarnessRouter could not complete this test run.');
-    }
-    const result = await response.json() as any;
-    return jsonResponse({
-      responseId: typeof result?.id === 'string' ? result.id.slice(0, 160) : null,
-      status: typeof result?.status === 'string' ? result.status.slice(0, 40) : 'unknown',
-      harnessId: String(result?.metadata?.harness_id || harnessId).slice(0, 160),
-      requestedModel: modelId,
-      servedModel: String(result?.model || '').slice(0, 200) || null,
-      modelFallback: result?.metadata?.model_fallback === true,
-      outputText: extractOutputText(result)
-    });
-  } catch (cause) {
-    const timeout = cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
-    return errorResponse(timeout ? 504 : 502, timeout ? 'Hosted HarnessRouter test run timed out.' : 'Hosted HarnessRouter test run could not be reached.');
-  }
+  return replyResponse(await runBoundedTest(fetchRouter, policy, input));
 }));
