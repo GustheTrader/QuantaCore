@@ -6,14 +6,15 @@ export interface HarnessRouterStatus {
   reachable: boolean;
   version: string | null;
   apiKeyConfigured: boolean;
-  executionEnabled?: boolean;
+  /** False until both read-only allowlists are configured for this mode. */
+  executionEnabled: boolean;
 }
 
 export interface HarnessRouterModel {
   backend: string;
   id: string;
   available: boolean;
-  testAllowed?: boolean;
+  testAllowed: boolean;
 }
 
 export interface HarnessRouterBase {
@@ -22,7 +23,7 @@ export interface HarnessRouterBase {
   backend: string;
   status: string;
   tools: string[];
-  testAllowed?: boolean;
+  testAllowed: boolean;
 }
 
 export interface HarnessRouterRunResult {

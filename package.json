@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit",
     "start": "tsx eve.ts --production",
     "research:types": "node scripts/generate-research-contract.mjs",
+    "test:harness": "node --import tsx --test server/harness-router.test.ts",
     "test:research": "node --import tsx --test server/research-*.test.ts services/researchService.test.ts"
   },
   "dependencies": {
