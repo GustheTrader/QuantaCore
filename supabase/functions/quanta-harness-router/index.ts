@@ -9,15 +9,17 @@ import {
 const DEFAULT_ORIGIN = 'https://quanta-core.vercel.app';
 const MAX_BODY_CHARS = 8_000;
 
+type Limiter = { limit(key: string): Promise<{ success: boolean; reset: number }> };
 type LimiterSet = {
-  minute: Ratelimit;
-  day: Ratelimit;
-  ipMinute: Ratelimit;
-  runMinute: Ratelimit;
-  runDay: Ratelimit;
+  minute: Limiter;
+  day: Limiter;
+  ipMinute: Limiter;
+  runMinute: Limiter;
+  runDay: Limiter;
 };
 
 let limiterSet: LimiterSet | undefined;
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 const SECURITY_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
@@ -36,11 +38,48 @@ function allowedOrigins() {
   return new Set(configured?.length ? configured : [DEFAULT_ORIGIN]);
 }
 
+// Self-hosted fallback: a sliding window kept in Postgres by the
+// quanta_rate_hit() function (service role only). Any failure fails closed.
+function postgresLimiter(prefix: string, max: number, windowSeconds: number): Limiter | null {
+  const base = Deno.env.get('SUPABASE_URL')?.trim().replace(/\/+$/, '');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim();
+  if (!base || !serviceKey) return null;
+  return {
+    async limit(key: string) {
+      const response = await fetch(`${base}/rest/v1/rpc/quanta_rate_hit`, {
+        method: 'POST',
+        headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_bucket: `${prefix}:${key}`, p_window_seconds: windowSeconds, p_limit: max }),
+        signal: AbortSignal.timeout(5_000)
+      });
+      if (!response.ok) throw new Error(`rate limiter returned ${response.status}`);
+      const result = await response.json();
+      if (typeof result?.success !== 'boolean') throw new Error('rate limiter returned no verdict');
+      return { success: result.success, reset: Number(result.reset) || Date.now() + windowSeconds * 1000 };
+    }
+  };
+}
+
+function getPostgresLimiters(): LimiterSet | null {
+  const spec: [keyof LimiterSet, string, number, number][] = [
+    ['minute', 'quanta:harness:minute', 10, 60], ['day', 'quanta:harness:day', 120, 86_400],
+    ['ipMinute', 'quanta:harness:ip', 30, 60], ['runMinute', 'quanta:harness:run-minute', 3, 60],
+    ['runDay', 'quanta:harness:run-day', 20, 86_400]
+  ];
+  const built = spec.map(([name, prefix, max, seconds]) => [name, postgresLimiter(prefix, max, seconds)] as const);
+  if (built.some(([, limiter]) => !limiter)) return null;
+  return Object.fromEntries(built) as LimiterSet;
+}
+
 function getLimiters(): LimiterSet {
   if (limiterSet) return limiterSet;
   const url = Deno.env.get('UPSTASH_REDIS_REST_URL')?.trim();
   const token = Deno.env.get('UPSTASH_REDIS_REST_TOKEN')?.trim();
-  if (!url || !token) throw new Error('Hosted request limits are not configured.');
+  if (!url || !token) {
+    const fallback = getPostgresLimiters();
+    if (!fallback) throw new Error('Hosted request limits are not configured.');
+    return (limiterSet = fallback);
+  }
   const redis = new Redis({ url, token });
   limiterSet = {
     minute: new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(10, '1 m'), prefix: 'quanta:harness:minute', analytics: false }),
@@ -82,7 +121,10 @@ function routerConfig() {
   if (!rawBase || !apiKey) return null;
   try {
     const parsed = new URL(rawBase);
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+    // HTTPS everywhere, except a router on this same host (self-hosted Zo):
+    // plain http is allowed only to a loopback address.
+    const loopbackHttp = parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname);
+    if ((parsed.protocol !== 'https:' && !loopbackHttp) || parsed.username || parsed.password || parsed.search || parsed.hash) return null;
     return { baseUrl: `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`, apiKey };
   } catch { return null; }
 }
