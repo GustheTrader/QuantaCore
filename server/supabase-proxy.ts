@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 
 const TARGET = process.env.QUANTA_SUPABASE_TARGET || 'http://127.0.0.1:8000';
-const ALLOWED = /^\/(auth|rest)\/v1(\/|$|\?)/;
+const ALLOWED = /^\/(auth|rest|functions)\/v1(\/|$|\?)/;
 const HOP = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'cookie', 'accept-encoding']);
 
 /** Same-origin gateway to the Supabase API on this machine so the browser never needs the private Supabase host. */

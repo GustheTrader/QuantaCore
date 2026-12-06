@@ -6,14 +6,15 @@ export interface HarnessRouterStatus {
   reachable: boolean;
   version: string | null;
   apiKeyConfigured: boolean;
-  executionEnabled?: boolean;
+  /** Hosted: false until both allowlists are configured. Local: always true. */
+  executionEnabled: boolean;
 }
 
 export interface HarnessRouterModel {
   backend: string;
   id: string;
   available: boolean;
-  testAllowed?: boolean;
+  testAllowed: boolean;
 }
 
 export interface HarnessRouterBase {
@@ -22,10 +23,11 @@ export interface HarnessRouterBase {
   backend: string;
   status: string;
   tools: string[];
-  testAllowed?: boolean;
-  // Server-checked: true only when every exposed tool is read-only.
-  readOnly?: boolean;
-  permission?: string;
+  /** Operator allowlist verdict (always true locally, where no allowlist applies). */
+  testAllowed: boolean;
+  /** Server-checked: true only when every exposed tool is read-only. */
+  readOnly: boolean;
+  permission: string;
 }
 
 export interface HarnessRouterRunResult {
